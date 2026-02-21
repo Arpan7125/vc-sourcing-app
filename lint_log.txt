@@ -1,0 +1,31 @@
+
+> vc-sourcing-app@0.1.0 lint
+> eslint
+
+
+E:\intership\vc-sourcing-app\src\app\lists\page.tsx
+  62:24  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+E:\intership\vc-sourcing-app\src\app\saved\page.tsx
+  26:24  error  `'` can be escaped with `&apos;`, `&lsquo;`, `&#39;`, `&rsquo;`  react/no-unescaped-entities
+
+E:\intership\vc-sourcing-app\src\components\features\CompanyProfile.tsx
+  9:10  warning  'Tabs' is defined but never used         @typescript-eslint/no-unused-vars
+  9:16  warning  'TabsContent' is defined but never used  @typescript-eslint/no-unused-vars
+  9:29  warning  'TabsList' is defined but never used     @typescript-eslint/no-unused-vars
+  9:39  warning  'TabsTrigger' is defined but never used  @typescript-eslint/no-unused-vars
+
+E:\intership\vc-sourcing-app\src\components\features\CompanyTable.tsx
+  16:10  warning  'Button' is defined but never used  @typescript-eslint/no-unused-vars
+
+E:\intership\vc-sourcing-app\src\components\layout\Sidebar.tsx
+  6:27  warning  'Users' is defined but never used  @typescript-eslint/no-unused-vars
+
+E:\intership\vc-sourcing-app\src\components\ui\button.tsx
+  42:32  warning  'asChild' is assigned a value but never used  @typescript-eslint/no-unused-vars
+
+E:\intership\vc-sourcing-app\src\components\ui\input.tsx
+  5:18  error  An interface declaring no members is equivalent to its supertype  @typescript-eslint/no-empty-object-type
+
+Γ£û 10 problems (3 errors, 7 warnings)
+
