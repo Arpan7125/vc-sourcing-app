@@ -25,7 +25,7 @@ const companies = all
     tags: c.tags,
     location: c.all_locations,
     batch: c.batch,
-    teamSize: c.team_size || null,
+    teamSize: c.team_size > 0 ? c.team_size : null,
     hiring: c.isHiring,
     ycUrl: c.url,
   }))

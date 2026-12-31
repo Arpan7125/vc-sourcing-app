@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { extractFacts, isPublicAddress, readSite } from "@/lib/site"
+import { extractFacts, isPublicAddress, readSite, SiteError } from "@/lib/site"
 
 const html = (body: string, init: ResponseInit = {}) =>
   new Response(body, { headers: { "content-type": "text/html; charset=utf-8" }, ...init })
@@ -80,10 +80,22 @@ describe("extractFacts", () => {
   it("leaves out hidden text", () => {
     expect(extractFacts('<p>Seen</p><p hidden>A</p><p style="display: none">B</p>', "https://acme.test/").text).toBe("Seen")
   })
-  it("refuses nesting deep enough to freeze the parser", () => {
+  it.each([
+    ["deep nesting", "<div>"], ["stray closing tags", "<div></b>"], ["broken tables", "<table></b><td>"], ["nested svg", "<svg><use>"],
+    ["many links", '<a href="/x">Pricing'], ["open comments", "<!--"], ["open tags", "<a "], ["entities", "&amp;"],
+  ])("stays fast on a hostile page: %s", (_, piece) => {
     const start = performance.now()
-    expect(() => extractFacts("<div>".repeat(40_000), "https://acme.test/")).toThrow("could not be read")
-    expect(performance.now() - start).toBeLessThan(500)
+    try {
+      extractFacts(piece.repeat(800_000 / piece.length), "https://acme.test/")
+    } catch (error) {
+      expect(error).toBeInstanceOf(SiteError)
+    }
+    expect(performance.now() - start).toBeLessThan(2000)
+  })
+  it("stays fast on one tag with very many attributes", () => {
+    const start = performance.now()
+    extractFacts(`<div ${Array.from({ length: 90_000 }, (_, i) => `a${i}`).join(" ")}>`, "https://acme.test/")
+    expect(performance.now() - start).toBeLessThan(2000)
   })
   it("invents nothing for an empty page", () => {
     expect(extractFacts("", "https://acme.test/")).toMatchObject({ title: "", description: "", text: "", links: [] })

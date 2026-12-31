@@ -3,7 +3,8 @@ import { expect, it, vi } from "vitest"
 const load = async (saved: unknown) => {
   const items = new Map([["vc-sourcing-storage", JSON.stringify(saved)]])
   vi.stubGlobal("localStorage", { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => items.set(k, v), removeItem: (k: string) => items.delete(k) })
-  vi.stubGlobal("window", { localStorage })
+  const window = Object.assign(new EventTarget(), { localStorage })
+  vi.stubGlobal("window", window)
   vi.resetModules()
   return (await import("@/lib/store")).useStore
 }
@@ -26,4 +27,13 @@ it("does not empty a list when its name is used again, or add a company twice", 
   getState().addToList("Health", company)
   getState().createList("Health")
   expect(getState().lists).toEqual({ Health: [company] })
+})
+
+it("keeps what another tab saved", async () => {
+  const store = await load({ version: 1, state: {} })
+  const other = JSON.stringify({ version: 1, state: { savedCompanies: [], lists: {}, notes: { a: "From tab A" }, savedSearches: [] } })
+  localStorage.setItem("vc-sourcing-storage", other)
+  window.dispatchEvent(Object.assign(new Event("storage"), { key: "vc-sourcing-storage", newValue: other }))
+  store.getState().toggleSaved(company)
+  expect(JSON.parse(localStorage.getItem("vc-sourcing-storage")!).state).toMatchObject({ notes: { a: "From tab A" }, savedCompanies: [company] })
 })

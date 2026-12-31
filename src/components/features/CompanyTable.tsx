@@ -1,16 +1,14 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import Link from "next/link"
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ChevronsUpDown, X } from "lucide-react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { Company } from "@/lib/companies"
-import { batchOrder } from "@/lib/batches"
+import { FIRST_VIEW, sortCompanies, type SortKey, type TableView } from "@/lib/table"
 import { cn } from "@/lib/utils"
-
-type SortKey = "name" | "industry" | "batch" | "location" | "teamSize"
 
 const COLUMNS: { key: SortKey; label: string; className?: string }[] = [
   { key: "name", label: "Company" },
@@ -22,48 +20,49 @@ const COLUMNS: { key: SortKey; label: string; className?: string }[] = [
 
 const PAGE_SIZE = 20
 
-const sortValue = (company: Company, key: SortKey) => {
-  if (key === "batch") return batchOrder(company.batch)
-  if (key === "teamSize") return company.teamSize ?? 0
-  return company[key].toLowerCase()
+interface Props {
+  data: Company[]
+  onRemove?: (company: Company) => void
+  /** Sorting and page, when the caller keeps them, for example in the address. */
+  view?: TableView
+  onViewChange?: (view: TableView) => void
 }
 
-export function CompanyTable({ data, onRemove }: { data: Company[]; onRemove?: (company: Company) => void }) {
-  const [sort, setSort] = useState<{ key: SortKey; descending: boolean } | null>(null)
-  const [requestedPage, setPage] = useState(1)
+export function CompanyTable({ data, onRemove, view: givenView, onViewChange }: Props) {
+  const [ownView, setOwnView] = useState(FIRST_VIEW)
+  const view = givenView ?? ownView
+  const setView = onViewChange ?? setOwnView
+  const top = useRef<HTMLDivElement>(null)
 
-  const rows = sort
-    ? [...data].sort((a, b) => {
-        const x = sortValue(a, sort.key)
-        const y = sortValue(b, sort.key)
-        return (x < y ? -1 : x > y ? 1 : 0) * (sort.descending ? -1 : 1)
-      })
-    : data
-
+  const rows = sortCompanies(data, view)
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
-  const page = Math.min(requestedPage, pages)
+  const page = Math.min(view.page, pages)
   const start = (page - 1) * PAGE_SIZE
   const visible = rows.slice(start, start + PAGE_SIZE)
 
-  const sortBy = (key: SortKey) => {
-    setSort({ key, descending: sort?.key === key && !sort.descending })
-    setPage(1)
+  const sortBy = (key: SortKey) =>
+    setView({ sort: key, descending: view.sort === key && !view.descending, page: 1 })
+
+  const goTo = (next: number) => {
+    setView({ ...view, page: next })
+    top.current?.focus({ preventScroll: true })
+    top.current?.scrollIntoView()
   }
 
   return (
-    <div className="space-y-4">
+    <div ref={top} tabIndex={-1} role="group" aria-label={`Companies, page ${page} of ${pages}`} className="scroll-mt-4 space-y-4 outline-none">
       <div className="overflow-hidden rounded-2xl frost-card">
         <Table>
           <TableHeader className="bg-slate-50/60">
             <TableRow className="hover:bg-transparent">
               {COLUMNS.map(({ key, label, className }) => {
-                const active = sort?.key === key
-                const Icon = !active ? ChevronsUpDown : sort.descending ? ChevronDown : ChevronUp
+                const active = view.sort === key
+                const Icon = !active ? ChevronsUpDown : view.descending ? ChevronDown : ChevronUp
                 return (
                   <TableHead
                     key={key}
                     className={className}
-                    aria-sort={active ? (sort.descending ? "descending" : "ascending") : undefined}
+                    aria-sort={active ? (view.descending ? "descending" : "ascending") : undefined}
                   >
                     <button
                       type="button"
@@ -120,11 +119,11 @@ export function CompanyTable({ data, onRemove }: { data: Company[]; onRemove?: (
             {start + 1} to {start + visible.length} of {rows.length}
           </span>
           <span className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setPage(page - 1)} disabled={page === 1}>
+            <Button variant="outline" size="sm" onClick={() => goTo(page - 1)} disabled={page === 1}>
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
               Previous
             </Button>
-            <Button variant="outline" size="sm" onClick={() => setPage(page + 1)} disabled={page === pages}>
+            <Button variant="outline" size="sm" onClick={() => goTo(page + 1)} disabled={page === pages}>
               Next
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Button>

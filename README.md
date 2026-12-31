@@ -4,7 +4,7 @@ Find recent startups, read what their websites say about them, and keep notes an
 
 [![CI](https://github.com/Arpan7125/vc-sourcing-app/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Arpan7125/vc-sourcing-app/actions/workflows/ci.yml)
 
-**[Try the demo](DEMO_URL)**. No account needed.
+**[Try the demo](https://vc-sourcing-app.vercel.app)**. No account needed.
 
 ![Searching for robotics companies that are hiring](docs/discover.png)
 
@@ -24,11 +24,11 @@ The first version, from February 2026, showed ten invented companies, asked the 
 - The AI summarises only the text of the company's page. It can also point out passages about customers, hiring or funding. Those are shown in the page's own words, and the server drops any passage that is not on the page.
 - If a website can't be read, the app says so.
 
-A summary can still be wrong, so the page's own description is always shown above it.
+A summary can still be wrong, so the page's own description or title is shown above it.
 
 ## Run it
 
-You need Node.js 20 or newer.
+You need Node.js 22 or newer.
 
 ```bash
 npm install

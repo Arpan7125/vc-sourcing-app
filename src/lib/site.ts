@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises"
 import { BlockList, isIP } from "node:net"
-import * as cheerio from "cheerio"
+import { Parser } from "htmlparser2"
 
 const MAX_BYTES = 800_000
 const MAX_DEPTH = 800
@@ -80,43 +80,79 @@ const LINKS = [
 
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim()
 
-const NEVER_NEST = /^(area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr|p|li|td|th|tr|dt|dd|option|path|circle|rect|line|polygon|polyline|ellipse|stop|use)$/
+const NOT_SHOWN = new Set(["head", "script", "style", "noscript", "svg", "template", "iframe"])
+const HIDDEN_STYLE = /display\s*:\s*none|visibility\s*:\s*hidden/i
 
-/** Very deep nesting can freeze the HTML parser, and a time limit cannot stop it once it has started. */
-function tooDeep(html: string) {
-  let depth = 0
-  for (const [, slash, name] of html.matchAll(/<(\/?)([a-z][a-z0-9-]*)/gi)) {
-    if (NEVER_NEST.test(name.toLowerCase())) continue
-    depth = Math.max(0, depth + (slash ? -1 : 1))
-    if (depth > MAX_DEPTH) return true
-  }
-  return false
-}
-
+/**
+ * Reads the page as a stream of tags, without building a tree. A hostile page can make building a tree take
+ * minutes, and a time limit cannot stop work that has already started.
+ */
 export function extractFacts(html: string, url: string): SiteFacts {
-  if (tooDeep(html)) throw new SiteError("The page could not be read")
-  const $ = cheerio.load(html)
-  const meta = (selector: string) => tidy($(selector).first().attr("content") ?? "")
-  const title = tidy($("head > title").first().text()) || meta('meta[property="og:title"]')
-  const description = meta('meta[name="description"]') || meta('meta[property="og:description"]')
+  const meta: Record<string, string> = {}
+  const anchors: { label: string; href: string }[] = []
+  let title: string | null = null
+  let inTitle = false
+  let anchor: (typeof anchors)[number] | null = null
+  let text = ""
+  let depth = 0
+  /** Depth of the outermost element being skipped, or 0. */
+  let skipFrom = 0
 
-  const links: SiteFacts["links"] = []
-  const anchors = $("a[href]")
-    .toArray()
-    .map((a) => ({ label: tidy($(a).text()), href: $(a).attr("href") ?? "" }))
+  const parser = new Parser({
+    onopentag(name, attributes) {
+      if (++depth > MAX_DEPTH) throw new SiteError("The page could not be read")
+      if (name === "meta") {
+        const key = (attributes.name ?? attributes.property ?? "").toLowerCase()
+        if (key && !Object.hasOwn(meta, key)) meta[key] = tidy(attributes.content ?? "")
+      }
+      if (name === "title" && title === null) {
+        title = ""
+        inTitle = true
+      }
+      if (!skipFrom && (NOT_SHOWN.has(name) || "hidden" in attributes || HIDDEN_STYLE.test(attributes.style ?? ""))) skipFrom = depth
+      if (name === "a" && attributes.href && !skipFrom) {
+        anchor = { label: "", href: attributes.href }
+        anchors.push(anchor)
+      }
+    },
+    ontext(data) {
+      if (inTitle) title += data
+      if (skipFrom) return
+      text += data
+      if (anchor) anchor.label += data
+    },
+    onclosetag(name) {
+      if (name === "title") inTitle = false
+      if (name === "a") anchor = null
+      // Without a separator, text from neighbouring elements runs together.
+      if (!skipFrom) {
+        text += " "
+        if (anchor) anchor.label += " "
+      }
+      if (depth === skipFrom) skipFrom = 0
+      depth--
+    },
+  })
+  parser.end(html)
+
+  const candidates = anchors
+    .map(({ label, href }) => ({ label: tidy(label), href }))
     .filter(({ label, href }) => label.length < 40 && !href.startsWith("#") && URL.canParse(href, url))
     .map(({ label, href }) => ({ label, url: new URL(href, url) }))
     .filter((link) => /^https?:$/.test(link.url.protocol) && !link.url.pathname.startsWith("/cdn-cgi/"))
+  const links: SiteFacts["links"] = []
   for (const pattern of LINKS) {
-    const link = anchors.find((a) => pattern.test(a.label))
+    const link = candidates.find((a) => pattern.test(a.label))
     if (link) links.push({ label: link.label, url: link.url.href })
   }
 
-  $("script, style, noscript, svg, template, iframe, [hidden]").remove()
-  $("[style]").filter((_, el) => /display\s*:\s*none|visibility\s*:\s*hidden/i.test($(el).attr("style") ?? "")).remove()
-  // Without a separator, text from neighbouring elements runs together.
-  $("body *").append(" ")
-  return { url, title, description, text: tidy($("body").text()).slice(0, 12_000), links }
+  return {
+    url,
+    title: tidy(title ?? "") || meta["og:title"] || "",
+    description: meta.description || meta["og:description"] || "",
+    text: tidy(text).slice(0, 12_000),
+    links,
+  }
 }
 
 export async function readSite(start: string, fetcher: typeof fetch = fetch, resolve: Resolve = resolveHost): Promise<SiteFacts> {

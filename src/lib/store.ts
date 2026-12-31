@@ -25,6 +25,7 @@ interface AppState {
   removeSearch: (id: string) => void
 }
 
+const STORAGE_KEY = "vc-sourcing-storage"
 const EMPTY = { savedCompanies: [], lists: {}, notes: {}, savedSearches: [] }
 
 export const useStore = create<AppState>()(
@@ -57,13 +58,20 @@ export const useStore = create<AppState>()(
       removeSearch: (id) => set((state) => ({ savedSearches: state.savedSearches.filter((s) => s.id !== id) })),
     }),
     {
-      name: "vc-sourcing-storage",
+      name: STORAGE_KEY,
       version: 1,
       // Version 0 held the invented sample companies, whose pages no longer exist.
       migrate: () => EMPTY as unknown as AppState,
     },
   ),
 )
+
+// Another tab saved something. Without this, the next change here would overwrite it.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === STORAGE_KEY && event.newValue) useStore.persist.rehydrate()
+  })
+}
 
 /** False on the server and first paint, when saved data is not known yet. */
 export const useHydrated = () =>

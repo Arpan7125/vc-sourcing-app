@@ -9,6 +9,8 @@ import { useHydrated, useStore } from "@/lib/store"
 
 const EMPTY = "rounded-2xl p-6 text-slate-700 frost-card"
 
+const focusOn = (id: string) => document.getElementById(id)?.focus()
+
 export default function SavedPage() {
   const hydrated = useHydrated()
   const { savedCompanies, savedSearches, removeSearch, toggleSaved } = useStore()
@@ -19,16 +21,20 @@ export default function SavedPage() {
       {hydrated && (
         <>
           <section className="space-y-4">
-            <h2 className="text-xl font-semibold text-slate-800">Companies</h2>
+            <h2 id="companies" tabIndex={-1} className="text-xl font-semibold text-slate-800 outline-none">Companies</h2>
             {savedCompanies.length === 0 ? (
               <p className={EMPTY}>Nothing saved yet. Open a company and choose Save.</p>
             ) : (
-              <CompanyTable data={savedCompanies} onRemove={toggleSaved} />
+              <CompanyTable data={savedCompanies} onRemove={(company) => {
+                  toggleSaved(company)
+                  focusOn("companies")
+                }}
+              />
             )}
           </section>
 
           <section className="space-y-4">
-            <h2 className="text-xl font-semibold text-slate-800">Searches</h2>
+            <h2 id="searches" tabIndex={-1} className="text-xl font-semibold text-slate-800 outline-none">Searches</h2>
             {savedSearches.length === 0 ? (
               <p className={EMPTY}>No saved searches yet. Search in Discover, then choose Save search.</p>
             ) : (
@@ -38,13 +44,16 @@ export default function SavedPage() {
                     <div className="min-w-0">
                       <Link
                         href={`/companies?${filtersToParams(search.filters)}`}
-                        className="font-medium text-blue-700 underline underline-offset-2"
+                        className="font-medium text-blue-700 underline underline-offset-2 [overflow-wrap:anywhere]"
                       >
                         {search.name}
                       </Link>
                       <p className="text-sm text-slate-600">{describeFilters(search.filters).join(", ")}</p>
                     </div>
-                    <Button variant="ghost" size="icon" aria-label={`Delete ${search.name}`} onClick={() => removeSearch(search.id)}>
+                    <Button variant="ghost" size="icon" aria-label={`Delete ${search.name}`} onClick={() => {
+                      removeSearch(search.id)
+                      focusOn("searches")
+                    }}>
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </li>

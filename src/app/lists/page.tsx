@@ -19,6 +19,8 @@ function download(name: string, companies: Company[], notes: Record<string, stri
   URL.revokeObjectURL(url)
 }
 
+const focusOn = (id: string) => document.getElementById(id)?.focus()
+
 export default function ListsPage() {
   const hydrated = useHydrated()
   const { lists, notes, createList, deleteList, removeFromList } = useStore()
@@ -27,7 +29,7 @@ export default function ListsPage() {
 
   return (
     <div className="space-y-8 p-4 sm:p-6 lg:p-8">
-      <h1 className="text-3xl font-bold tracking-tight text-slate-800">My lists</h1>
+      <h1 id="lists" tabIndex={-1} className="text-3xl font-bold tracking-tight text-slate-800 outline-none">My lists</h1>
 
       <form
         className="space-y-2"
@@ -65,10 +67,10 @@ export default function ListsPage() {
         </p>
       )}
       {hydrated &&
-        Object.entries(lists).map(([listName, companies]) => (
+        Object.entries(lists).map(([listName, companies], i) => (
           <section key={listName} className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-xl font-semibold text-slate-800">{listName}</h2>
+              <h2 id={`list-${i}`} tabIndex={-1} className="min-w-0 text-xl font-semibold text-slate-800 outline-none [overflow-wrap:anywhere]">{listName}</h2>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" disabled={companies.length === 0} onClick={() => download(listName, companies, notes)}>
                   <Download className="mr-2 h-4 w-4" aria-hidden="true" />
@@ -79,7 +81,10 @@ export default function ListsPage() {
                   size="sm"
                   aria-label={`Delete the list ${listName}`}
                   onClick={() => {
-                    if (companies.length === 0 || confirm(`Delete “${listName}” and its ${companies.length} companies?`)) deleteList(listName)
+                    const contents = companies.length === 1 ? "1 company" : `${companies.length} companies`
+                    if (companies.length > 0 && !confirm(`Delete “${listName}” and its ${contents}?`)) return
+                    deleteList(listName)
+                    focusOn("lists")
                   }}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
@@ -87,7 +92,13 @@ export default function ListsPage() {
               </div>
             </div>
             {companies.length > 0 ? (
-              <CompanyTable data={companies} onRemove={(company) => removeFromList(listName, company.id)} />
+              <CompanyTable
+                data={companies}
+                onRemove={(company) => {
+                  removeFromList(listName, company.id)
+                  focusOn(`list-${i}`)
+                }}
+              />
             ) : (
               <p className="text-sm text-slate-600">No companies in this list.</p>
             )}

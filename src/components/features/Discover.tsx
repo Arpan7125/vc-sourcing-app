@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import { Save, Search } from "lucide-react"
 import { CompanyTable } from "@/components/features/CompanyTable"
@@ -10,6 +10,7 @@ import { batchOrder } from "@/lib/batches"
 import type { Company } from "@/lib/companies"
 import {
   applyFilters,
+  asksToExclude,
   describeFilters,
   filtersToParams,
   INDUSTRIES,
@@ -20,6 +21,8 @@ import {
   type ReadBy,
 } from "@/lib/search"
 import { useStore } from "@/lib/store"
+import { addViewToParams, viewFromParams, type TableView } from "@/lib/table"
+import { rememberResults } from "@/components/features/BackToResults"
 
 const EXAMPLES = ["robotics companies hiring", "healthcare in the UK", "drug discovery"]
 const SELECT = "h-10 max-w-full rounded-xl border border-slate-300 bg-white/70 px-3 text-sm text-slate-700"
@@ -31,6 +34,9 @@ export function Discover({ companies }: { companies: Company[] }) {
   const asked = params.get("q") ?? ""
   const readBy = asked ? (params.get("by") ?? "rules") : null
   const filters = useMemo(() => paramsToFilters(new URLSearchParams(address), companies), [address, companies])
+
+  const view = useMemo(() => viewFromParams(new URLSearchParams(address)), [address])
+  useEffect(() => rememberResults(address), [address])
 
   const saveSearch = useStore((state) => state.saveSearch)
   const [searching, setSearching] = useState(false)
@@ -44,11 +50,12 @@ export function Discover({ companies }: { companies: Company[] }) {
   )
   const active = describeFilters(filters)
 
+  const goTo = (next: URLSearchParams) => window.history.pushState(null, "", next.size ? `/companies?${next}` : "/companies")
   const change = (next: Filters, search = { query: asked, by: "edited" as ReadBy }) => {
     setSearchName(null)
-    const nextParams = filtersToParams(next, search)
-    window.history.pushState(null, "", nextParams.size ? `/companies?${nextParams}` : "/companies")
+    goTo(filtersToParams(next, search))
   }
+  const changeView = (next: TableView) => goTo(addViewToParams(new URLSearchParams(address), next))
   const clear = () => change(NO_FILTERS, { query: "", by: "edited" })
 
   const search = async (text: string) => {
@@ -166,7 +173,9 @@ export function Discover({ companies }: { companies: Company[] }) {
                   onChange={(e) => setSearchName(e.target.value)}
                   className="w-52 bg-white/80"
                 />
-                <Button type="submit">Save</Button>
+                <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                  Save
+                </Button>
               </form>
             )}
           </>
@@ -182,12 +191,13 @@ export function Discover({ companies }: { companies: Company[] }) {
           {readBy === "gemini" && <span className="text-slate-600"> (search read by Gemini)</span>}
           {readBy === "rules" && <span className="text-slate-600"> (search read by keyword rules)</span>}
         </p>
+        {readBy && readBy !== "edited" && asksToExclude(asked) && <p>Search can’t exclude things yet, so the “not” part was left out.</p>}
         {result.partial && <p>None match every word, so these match some of them.</p>}
         {saved.name && saved.address === address && <p>Saved as “{saved.name}”.</p>}
       </div>
 
       {result.companies.length > 0 ? (
-        <CompanyTable key={JSON.stringify(filters)} data={result.companies} />
+        <CompanyTable data={result.companies} view={view} onViewChange={changeView} />
       ) : (
         <p className="rounded-2xl p-8 text-slate-700 frost-card">
           No companies match. Try fewer words, or clear the filters.

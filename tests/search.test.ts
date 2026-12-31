@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { companies } from "@/lib/directory"
 import type { Company } from "@/lib/companies"
-import { applyFilters, filtersToParams, NO_FILTERS, paramsToFilters, parseQuery, toFilters } from "@/lib/search"
+import { asksToExclude, applyFilters, filtersToParams, NO_FILTERS, paramsToFilters, parseQuery, toFilters } from "@/lib/search"
 
 const make = (id: string, rest: Partial<Company> = {}): Company => ({
   id, name: id, url: `https://${id}.test`, description: "", industry: "B2B", tags: [], location: "San Francisco, CA, USA",
@@ -55,10 +55,30 @@ describe("searches people really type, on the real data", () => {
     ["fintech in New York", "New York City"], ["startups in New York City", "New York City"], ["startups based in London, UK", "London"],
     ["AI in Paris, France", "Paris"], ["San Francisco, CA", "San Francisco"], ["startups in California", "CA, USA"], ["startups in CA", "CA, USA"],
     ["Tel Aviv", "Tel Aviv"], ["fintech startups in the U.S.", "USA"], ["us fintech startups", "USA"], ["remote startups", "Remote"], ["healthcare in the UK", "United Kingdom"],
+    ["New York, NY", "New York City"], ["startups in NY", "NY, USA"], ["san francisco, ca", "San Francisco"], ["San Francisco CA", "San Francisco"],
+    ["Boston MA", "Boston"], ["Seattle WA", "Seattle"], ["AI startups in LA", "Los Angeles"], ["Washington DC", "DC, USA"], ["Canadian startups", "Canada"],
+    ["fintech in Europe", "Europe"], ["SF or NYC", "New York City or San Francisco"],
   ])("%s means %s", (query, place) => {
     expect(read(query).place).toBe(place)
     expect(count(query)).toBeGreaterThan(0)
   })
+  it.each(["fintech not in New York", "fintech outside the US", "non-US fintech", "fintech not based in the US", "fintech, but not in San Francisco"])("drops the place in %s", (query) => {
+    expect(read(query)).toEqual({ ...NO_FILTERS, industry: "Fintech" })
+    expect(asksToExclude(query)).toBe(true)
+  })
+  it("does not see exclusions where there are none", () => {
+    for (const query of ["no code tools", "nonprofit", "notes app", "robotics"]) expect(asksToExclude(query)).toBe(false)
+  })
+  it.each([["W25", "Winter 2025"], ["YC W25 healthcare", "Winter 2025"], ["Winter 25", "Winter 2025"], ["x26", "Spring 2026"]])("%s is a batch", (query, batch) => {
+    expect(read(query).batch).toBe(batch)
+    expect(count(query)).toBeGreaterThan(0)
+  })
+  it.each(["ecommerce", "machine-learning", "insurtech", "actively hiring fintech", "Y Combinator fintech", "healthcare but not AI", "startups that aren't hiring"])("finds something for %s", (query) => {
+    expect(count(query)).toBeGreaterThan(0)
+    expect(applyFilters(companies, read(query)).partial).toBe(false)
+  })
+  it("does not fall back to everything that mentions AI", () => expect(count("AI tools for lawyers")).toBeLessThan(100))
+  it("finds nothing for nonsense", () => expect(count("x".repeat(200))).toBe(0))
   it("ignores accents", () => expect(count("Zurich")).toBe(count("Zürich")))
   it("does not mistake a topic for a place", () => expect(read("remote patient monitoring").place).toBe(""))
   it("drops exclusions instead of reversing them", () => {

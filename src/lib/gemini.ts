@@ -55,15 +55,27 @@ export interface Signal {
 const SIGNAL_TYPES = ["Customers", "Growth", "Hiring", "Product", "Funding"]
 const straight = (text: string) => text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim()
 
-/** The whole sentence around a quote, so a word such as "not" just before it is never lost. */
+/** Full stops after these do not end a sentence. Neither does one after a single letter, as in "U.S." */
+const ABBREVIATION = /(?<![\p{L}\p{N}])(inc|ltd|corp|co|llc|dr|mr|mrs|ms|prof|st|vs|eg|ie|etc|no|jr|sr|approx|est|dept|\p{L})\.$/iu
+const MAX_SENTENCE = 400
+
+/**
+ * The whole sentence around a quote, so a word such as "not" before it is never lost.
+ * Empty when the sentence is too long to show, because cutting it could change what it says.
+ */
 function sentenceAround(page: string, start: number, end: number) {
-  const before = page.slice(Math.max(0, start - 160), start)
-  const after = page.slice(end, end + 160)
-  const from = Math.max(...[...before.matchAll(/[.!?]\s+/g)].map((m) => m.index + m[0].length), -1)
-  const lead = from >= 0 ? before.slice(from) : start > 160 ? `…${before.replace(/^\S*\s/, "")}` : before
-  const to = page[end - 1].match(/[.!?]/) ? 0 : after.search(/[.!?](\s|$)/)
-  const tail = to >= 0 ? after.slice(0, page[end - 1].match(/[.!?]/) ? 0 : to + 1) : after.length === 160 ? `${after.replace(/\s\S*$/, "")}…` : after
-  return (lead + page.slice(start, end) + tail).trim()
+  let from = 0
+  let to = page.length
+  for (const match of page.matchAll(/[.!?]["')\]]*(?=\s)/g)) {
+    const stop = match.index + match[0].length
+    if (ABBREVIATION.test(page.slice(Math.max(0, match.index - 12), match.index + 1))) continue
+    if (stop <= start) from = stop
+    else if (stop >= end) {
+      to = stop
+      break
+    }
+  }
+  return to - from > MAX_SENTENCE ? "" : page.slice(from, to).trim()
 }
 
 /**
@@ -77,12 +89,13 @@ export function keepProven(signals: unknown, pageText: string): Signal[] {
   for (const signal of signals) {
     if (!SIGNAL_TYPES.includes(signal?.type) || typeof signal.quote !== "string") continue
     const quote = straight(signal.quote)
-    const start = page.toLowerCase().indexOf(quote.toLowerCase())
+    // Lower-casing the page could change its length, so the search ignores case instead.
+    const start = page.search(new RegExp(quote.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu"))
     const end = start + quote.length
     const cutsWord = /[\p{L}\p{N}]{2}/u.test(page.slice(Math.max(0, start - 1), start + 1)) || /[\p{L}\p{N}]{2}/u.test(page.slice(end - 1, end + 1))
     if (quote.length < 12 || start < 0 || cutsWord) continue
     const sentence = sentenceAround(page, start, end)
-    kept.set(sentence, { type: signal.type, quote: sentence })
+    if (sentence) kept.set(sentence, { type: signal.type, quote: sentence })
   }
   return [...kept.values()].slice(0, 4)
 }

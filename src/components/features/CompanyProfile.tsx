@@ -63,24 +63,28 @@ export function CompanyProfile({ company, updated }: { company: Company; updated
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {listNames.length > 0 && (
-            <select
-              aria-label="Add to a list"
-              className="h-10 rounded-md border border-slate-300 bg-white px-3 text-sm"
-              value=""
-              onChange={(e) => {
-                addToList(e.target.value, company)
-                setAddedTo(e.target.value)
+            <form
+              className="flex max-w-full gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const name = String(new FormData(e.currentTarget).get("list"))
+                addToList(name, company)
+                setAddedTo(name)
               }}
             >
-              <option value="" disabled>
+              <select
+                name="list"
+                aria-label="List"
+                className="h-10 min-w-0 max-w-44 rounded-md border border-slate-300 bg-white px-3 text-sm"
+              >
+                {listNames.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+              <Button type="submit" variant="outline">
                 Add to list
-              </option>
-              {listNames.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
+              </Button>
+            </form>
           )}
           <Button variant="outline" aria-pressed={isSaved} onClick={() => toggleSaved(company)}>
             <Bookmark className={cn("mr-2 h-4 w-4", isSaved && "fill-current")} aria-hidden="true" />
@@ -94,7 +98,8 @@ export function CompanyProfile({ company, updated }: { company: Company; updated
       </div>
 
       <div role="status" className="space-y-2">
-        {addedTo && <p className="text-sm text-slate-700">Added to “{addedTo}”.</p>}
+        {site && <p className="sr-only">Their website was read. The result is below.</p>}
+        {addedTo && <p className="break-words text-sm text-slate-700">Added to “{addedTo}”.</p>}
         {error && <p className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">{error}</p>}
       </div>
 
