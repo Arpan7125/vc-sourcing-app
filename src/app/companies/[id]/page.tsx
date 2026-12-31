@@ -1,33 +1,24 @@
-
-import { mockCompanies } from "@/lib/mock-data"
-import { CompanyProfile } from "@/components/features/CompanyProfile"
+import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { BackToResults } from "@/components/features/BackToResults"
+import { CompanyProfile } from "@/components/features/CompanyProfile"
+import { findCompany, updated } from "@/lib/directory"
 
-export function generateStaticParams() {
-  return mockCompanies.map((company) => ({
-    id: company.id,
-  }))
+type Props = { params: Promise<{ id: string }> }
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const company = findCompany((await params).id)
+  return company ? { title: company.name, description: company.description } : { title: "Page not found" }
 }
 
-export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const company = mockCompanies.find((c) => c.id === id)
-
-  if (!company) {
-    notFound()
-  }
+export default async function CompanyPage({ params }: Props) {
+  const company = findCompany((await params).id)
+  if (!company) notFound()
 
   return (
-    <div className="h-full flex-1 flex-col space-y-8 p-8 md:flex">
-      <div className="flex items-center justify-between space-y-2">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Company Profile</h2>
-          <p className="text-muted-foreground">
-            Detailed insights and live enrichment
-          </p>
-        </div>
-      </div>
-      <CompanyProfile company={company} />
+    <div className="space-y-4 p-4 sm:p-6 lg:p-8">
+      <BackToResults />
+      <CompanyProfile key={company.id} company={company} updated={updated} />
     </div>
   )
 }

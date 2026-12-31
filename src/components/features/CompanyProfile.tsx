@@ -1,215 +1,228 @@
-
 "use client"
 
-import { useState, useEffect } from "react"
-import { Company } from "@/lib/mock-data"
-import { useStore } from "@/lib/store"
-import { cn } from "@/lib/utils"
-import { Button } from "@/components/ui/button"
+import { useState } from "react"
+import { Bookmark, ExternalLink, FileSearch } from "lucide-react"
+import type { Enrichment } from "@/app/api/enrich/route"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { ExternalLink, Bookmark, Share2, Globe, Calendar, MapPin, Users, DollarSign, Wand2 } from "lucide-react"
+import type { Company } from "@/lib/companies"
+import { useHydrated, useStore } from "@/lib/store"
+import { cn } from "@/lib/utils"
 
-interface CompanyProfileProps {
-  company: Company
-}
+const LINK = "text-blue-700 underline underline-offset-2 break-words"
 
-interface EnrichedData {
-  summary: string
-  keywords: string[]
-  signals: { type: string; description: string }[]
-  timestamp: string
-  source: string
-}
+export function CompanyProfile({ company, updated }: { company: Company; updated: string }) {
+  const hydrated = useHydrated()
+  const { lists, addToList, savedCompanies, toggleSaved } = useStore()
+  const isSaved = hydrated && savedCompanies.some((c) => c.id === company.id)
+  const listNames = hydrated ? Object.keys(lists) : []
+  const [addedTo, setAddedTo] = useState("")
 
-export function CompanyProfile({ company }: CompanyProfileProps) {
-  const { lists, addToList, savedCompanies, toggleSaved, notes, saveNote } = useStore()
-  const listNames = Object.keys(lists)
-  const isSaved = savedCompanies.some(c => c.id === company.id)
-  
-  const [enrichedData, setEnrichedData] = useState<EnrichedData | null>(null)
+  const [site, setSite] = useState<Enrichment | null>(null)
+  const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
-  const [noteInput, setNoteInput] = useState("")
-  const [selectedList, setSelectedList] = useState<string>("")
 
-  // Load initial note
-  useEffect(() => {
-    setNoteInput(notes[company.id] || "")
-  }, [company.id, notes])
-
-  const handleEnrich = async () => {
+  const readWebsite = async () => {
     setLoading(true)
+    setError("")
     try {
-      const response = await fetch("/api/enrich", {
+      const res = await fetch("/api/enrich", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: company.url }),
+        body: JSON.stringify({ id: company.id }),
       })
-      const data = await response.json()
-      setEnrichedData(data)
-    } catch (error) {
-      console.error("Enrichment failed", error)
+      const answer = await res.json()
+      if (res.ok) setSite(answer)
+      else setError(answer.error)
+    } catch {
+      setError("The lookup failed. Check your connection and try again.")
     } finally {
       setLoading(false)
     }
   }
 
+  const facts: [string, React.ReactNode][] = [
+    ["Industry", company.industry],
+    ["Batch", company.batch],
+    ["Location", company.location || "Not given"],
+    ["Team size", company.teamSize ?? "Not given"],
+    ["Hiring", company.hiring ? "Yes" : "Not listed"],
+  ]
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{company.name}</h1>
-          <div className="flex items-center gap-2 mt-2 text-muted-foreground">
-            <a href={company.url} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-primary transition-colors">
-              <Globe className="h-4 w-4" />
-              {new URL(company.url).hostname}
-              <ExternalLink className="h-3 w-3" />
-            </a>
-            <span>•</span>
-            <span>{company.location}</span>
-          </div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-800">{company.name}</h1>
+          <p className="mt-1 max-w-xl text-lg text-slate-600">{company.description}</p>
+          <a href={company.url} target="_blank" rel="noreferrer" className={`${LINK} mt-2 inline-flex items-center gap-1 text-sm`}>
+            {new URL(company.url).hostname}
+            <ExternalLink className="h-3 w-3" aria-hidden="true" />
+          </a>
         </div>
-        <div className="flex gap-2 items-center flex-wrap">
+        <div className="flex flex-wrap items-center gap-2">
           {listNames.length > 0 && (
-            <select 
-              className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm outline-none focus:ring-2 focus:ring-primary"
-              value={selectedList}
-              onChange={(e) => {
-                setSelectedList(e.target.value)
-                if (e.target.value) addToList(e.target.value, company)
+            <form
+              className="flex max-w-full gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const name = String(new FormData(e.currentTarget).get("list"))
+                addToList(name, company)
+                setAddedTo(name)
               }}
             >
-              <option value="">Add to List...</option>
-              {listNames.map(name => (
-                <option key={name} value={name}>{name}</option>
-              ))}
-            </select>
+              <select
+                name="list"
+                aria-label="List"
+                className="h-10 min-w-0 max-w-44 rounded-md border border-slate-300 bg-white px-3 text-sm"
+              >
+                {listNames.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+              <Button type="submit" variant="outline">
+                Add to list
+              </Button>
+            </form>
           )}
-          <Button variant="outline" size="sm">
-            <Share2 className="mr-2 h-4 w-4" />
-            Share
-          </Button>
-          <Button variant={isSaved ? "default" : "outline"} size="sm" onClick={() => toggleSaved(company)}>
-            <Bookmark className={cn("mr-2 h-4 w-4", isSaved && "fill-current")} />
+          <Button variant="outline" aria-pressed={isSaved} onClick={() => toggleSaved(company)}>
+            <Bookmark className={cn("mr-2 h-4 w-4", isSaved && "fill-current")} aria-hidden="true" />
             {isSaved ? "Saved" : "Save"}
           </Button>
-          <Button onClick={handleEnrich} disabled={loading} className="bg-gradient-to-r from-blue-500 to-cyan-400 hover:from-blue-600 hover:to-cyan-500 text-white border-0 rounded-xl">
-            <Wand2 className="mr-2 h-4 w-4" />
-            {loading ? "Enriching..." : "Enrich Data"}
+          <Button onClick={readWebsite} disabled={loading} className="bg-blue-600 hover:bg-blue-700">
+            <FileSearch className="mr-2 h-4 w-4" aria-hidden="true" />
+            {loading ? "Reading" : "Read their website"}
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-3">
-        <div className="md:col-span-2 space-y-6">
+      <div role="status" className="space-y-2">
+        {site && <p className="sr-only">Their website was read. The result is below.</p>}
+        {addedTo && <p className="break-words text-sm text-slate-700">Added to “{addedTo}”.</p>}
+        {error && <p className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900">{error}</p>}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="min-w-0 space-y-6 lg:col-span-2">
+          {site && <SiteCard site={site} listedUrl={company.url} />}
           <Card>
             <CardHeader>
-              <CardTitle>Overview</CardTitle>
+              <CardTitle>
+                <label htmlFor="notes">My notes</label>
+              </CardTitle>
             </CardHeader>
-            <CardContent>
-              <p className="text-muted-foreground leading-relaxed">
-                {company.description}
-              </p>
-              <div className="mt-6 grid grid-cols-2 gap-4">
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary">{company.sector}</Badge>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline">{company.stage}</Badge>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>My Notes</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <textarea
-                className="w-full min-h-[100px] rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                placeholder="Add private notes about this company..."
-                value={noteInput}
-                onChange={(e) => setNoteInput(e.target.value)}
-                onBlur={() => saveNote(company.id, noteInput)}
-              />
-            </CardContent>
-          </Card>
-
-          {enrichedData && (
-            <Card className="border-blue-200/40 bg-blue-50/30">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-blue-600">
-                  <Wand2 className="h-5 w-5" />
-                  AI Insights
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <h4 className="font-semibold mb-2">Summary</h4>
-                  <p className="text-sm text-muted-foreground">{enrichedData.summary}</p>
-                </div>
-                <div>
-                  <h4 className="font-semibold mb-2">Keywords</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {enrichedData.keywords?.map((k: string) => (
-                      <Badge key={k} variant="secondary" className="bg-blue-50 text-blue-600 border-blue-200/50">{k}</Badge>
-                    ))}
-                  </div>
-                </div>
-                {enrichedData.signals && enrichedData.signals.length > 0 && (
-                  <div>
-                    <h4 className="font-semibold mb-3">Signals Timeline</h4>
-                    <div className="space-y-4 border-l-2 border-blue-200/50 ml-2 pl-4">
-                      {enrichedData.signals.map((signal, i) => (
-                        <div key={i} className="relative">
-                          <div className="absolute -left-[23px] top-1 h-2.5 w-2.5 rounded-full bg-blue-500"></div>
-                          <Badge variant="outline" className="text-xs mb-1 bg-blue-50 text-blue-600 border-blue-200/50">{signal.type}</Badge>
-                          <p className="text-sm text-foreground">{signal.description}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-        </div>
-
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Key Metrics</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-muted-foreground flex items-center gap-2">
-                  <Calendar className="h-4 w-4" /> Founded
-                </span>
-                <span className="font-medium">{company.foundedYear}</span>
-              </div>
-              <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-muted-foreground flex items-center gap-2">
-                  <DollarSign className="h-4 w-4" /> Total Funding
-                </span>
-                <span className="font-medium">{company.fundingTotal}</span>
-              </div>
-              <div className="flex justify-between items-center py-2 border-b">
-                <span className="text-muted-foreground flex items-center gap-2">
-                  <Users className="h-4 w-4" /> Team Size
-                </span>
-                <span className="font-medium">{company.employeeCount}</span>
-              </div>
-              <div className="flex justify-between items-center py-2">
-                <span className="text-muted-foreground flex items-center gap-2">
-                  <MapPin className="h-4 w-4" /> HQ
-                </span>
-                <span className="font-medium">{company.location}</span>
-              </div>
-            </CardContent>
+            <CardContent>{hydrated && <Notes companyId={company.id} />}</CardContent>
           </Card>
         </div>
+
+        <Card className="self-start">
+          <CardHeader>
+            <CardTitle>From Y Combinator</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <dl className="divide-y divide-slate-200">
+              {facts.map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 py-2.5">
+                  <dt className="text-slate-600">{label}</dt>
+                  <dd className="text-right font-medium">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="flex flex-wrap gap-1.5">
+              {company.tags.map((tag) => (
+                <Badge key={tag} variant="secondary">
+                  {tag}
+                </Badge>
+              ))}
+            </div>
+            <p className="text-slate-600">
+              As of {updated}.{" "}
+              <a href={company.ycUrl} target="_blank" rel="noreferrer" className={LINK}>
+                See the current page
+              </a>
+            </p>
+          </CardContent>
+        </Card>
       </div>
     </div>
+  )
+}
+
+function Notes({ companyId }: { companyId: string }) {
+  const note = useStore((state) => state.notes[companyId] ?? "")
+  const saveNote = useStore((state) => state.saveNote)
+  return (
+    <textarea
+      id="notes"
+      className="min-h-[110px] w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm placeholder:text-slate-500"
+      placeholder="Saved in this browser only"
+      value={note}
+      onChange={(e) => saveNote(companyId, e.target.value)}
+    />
+  )
+}
+
+const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "")
+const siteName = (url: string) => hostOf(url).split(".").slice(-2).join(".")
+
+function SiteCard({ site, listedUrl }: { site: Enrichment; listedUrl: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>From their website</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5 text-sm leading-relaxed">
+        {siteName(site.source) !== siteName(listedUrl) && (
+          <p className="rounded-xl border border-amber-400 bg-amber-50 p-3 text-amber-950">
+            {hostOf(listedUrl)} now sends visitors to {hostOf(site.source)}, which may be a different company.
+          </p>
+        )}
+        <section>
+          <h3 className="font-semibold">How they describe themselves</h3>
+          <p className="mt-1">{site.description || site.title || "The page gives no description."}</p>
+        </section>
+        {site.ai && (
+          <section>
+            <h3 className="font-semibold">Summary by Gemini</h3>
+            <p className="mt-1">{site.ai.summary}</p>
+            <p className="mt-1 text-slate-600">Written by AI from their page. It can be wrong.</p>
+          </section>
+        )}
+        {site.ai && site.ai.signals.length > 0 && (
+          <section>
+            <h3 className="font-semibold">Worth noting, in their words</h3>
+            <ul className="mt-2 space-y-3">
+              {site.ai.signals.map((signal) => (
+                <li key={signal.quote}>
+                  <strong>{signal.type}:</strong> <q>{signal.quote}</q>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {site.links.length > 0 && (
+          <section>
+            <h3 className="font-semibold">Useful pages</h3>
+            <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+              {site.links.map((link) => (
+                <li key={link.url}>
+                  <a href={link.url} target="_blank" rel="noreferrer" className={LINK}>
+                    {link.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <p className="text-slate-600">
+          Read from{" "}
+          <a href={site.source} target="_blank" rel="noreferrer" className={LINK}>
+            {new URL(site.source).hostname}
+          </a>{" "}
+          at {new Date(site.readAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.
+        </p>
+      </CardContent>
+    </Card>
   )
 }

@@ -1,9 +1,8 @@
-
 "use client"
 
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
-import { LayoutDashboard, List, Bookmark, Settings, Database, Search } from "lucide-react"
+import { LayoutDashboard, List, Bookmark, Database, Search } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
 import { useState } from "react"
@@ -12,7 +11,6 @@ const navigation = [
   { name: "Discover", href: "/companies", icon: LayoutDashboard },
   { name: "My Lists", href: "/lists", icon: List },
   { name: "Saved", href: "/saved", icon: Bookmark },
-  { name: "Settings", href: "/settings", icon: Settings },
 ]
 
 export function Sidebar() {
@@ -29,72 +27,48 @@ export function Sidebar() {
   }
 
   return (
-    <div className="flex h-full w-64 flex-col frost-sidebar text-foreground overflow-hidden">
-      {/* Brand */}
-      <div className="flex h-16 items-center border-b border-slate-200/60 px-6">
-        <div className="flex items-center gap-2.5 font-semibold text-lg">
-          <div className="h-8 w-8 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center">
-            <Database className="h-4 w-4 text-white" />
-          </div>
-          <span className="text-slate-800 font-bold tracking-tight">VCSource.ai</span>
-        </div>
-      </div>
+    <header className="flex flex-col frost-sidebar text-foreground md:h-full md:w-60 md:flex-shrink-0">
+      <Link href="/companies" className="flex h-14 items-center gap-2.5 px-5 md:h-16 md:border-b md:border-slate-200/60">
+        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-600">
+          <Database className="h-4 w-4 text-white" aria-hidden="true" />
+        </span>
+        <span className="text-lg font-bold tracking-tight text-slate-800">VCSource.ai</span>
+      </Link>
 
-      {/* Search */}
-      <div className="p-4 border-b border-slate-200/40">
-        <form onSubmit={handleSearch} className="relative">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
-          <Input
-            placeholder="Quick search..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9 h-9 bg-white/60 border-slate-200/60 text-slate-700 placeholder:text-slate-400 focus-visible:ring-1 focus-visible:ring-blue-400/50 rounded-xl"
-          />
-        </form>
-      </div>
+      <form onSubmit={handleSearch} role="search" className="relative hidden p-4 md:block">
+        <Search className="absolute left-6.5 top-6.5 h-4 w-4 text-slate-500" aria-hidden="true" />
+        <Input
+          aria-label="Quick search"
+          placeholder="Quick search"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          className="h-9 rounded-xl border-slate-300 bg-white/70 pl-9 text-slate-700 placeholder:text-slate-500"
+        />
+      </form>
 
-      {/* Navigation */}
-      <div className="flex-1 overflow-y-auto py-4">
-        <nav className="space-y-1 px-3">
-          {navigation.map((item) => {
-            const isActive = pathname.startsWith(item.href)
-            return (
-              <Link
-                key={item.name}
-                href={item.href}
-                className={cn(
-                  "group flex items-center rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200",
-                  isActive
-                    ? "bg-blue-500/10 text-blue-600 shadow-sm border border-blue-200/40"
-                    : "text-slate-500 hover:bg-white/50 hover:text-slate-700"
-                )}
-              >
-                <item.icon
-                  className={cn(
-                    "mr-3 h-[18px] w-[18px] flex-shrink-0 transition-colors",
-                    isActive ? "text-blue-500" : "text-slate-400 group-hover:text-slate-600"
-                  )}
-                  aria-hidden="true"
-                />
-                {item.name}
-              </Link>
-            )
-          })}
-        </nav>
-      </div>
+      <nav aria-label="Main" className="flex gap-1 px-3 pb-3 md:flex-1 md:flex-col">
+        {navigation.map((item) => {
+          const isActive = pathname.startsWith(item.href)
+          return (
+            <Link
+              key={item.name}
+              href={item.href}
+              aria-current={isActive ? "page" : undefined}
+              className={cn(
+                "flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors md:gap-3",
+                isActive ? "bg-blue-600/10 text-blue-700" : "text-slate-600 hover:bg-white/60 hover:text-slate-800",
+              )}
+            >
+              <item.icon className="h-[18px] w-[18px] flex-shrink-0" aria-hidden="true" />
+              {item.name}
+            </Link>
+          )
+        })}
+      </nav>
 
-      {/* User Profile */}
-      <div className="border-t border-slate-200/40 p-4">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center text-xs font-bold text-white shadow-sm">
-            JD
-          </div>
-          <div className="text-sm">
-            <p className="font-semibold text-slate-700">John Doe</p>
-            <p className="text-xs text-slate-400">Analyst</p>
-          </div>
-        </div>
-      </div>
-    </div>
+      <p className="hidden px-5 pb-5 text-xs leading-relaxed text-slate-600 md:block">
+        Notes, lists and saved items stay in this browser.
+      </p>
+    </header>
   )
 }
