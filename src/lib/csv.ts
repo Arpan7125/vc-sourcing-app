@@ -16,7 +16,7 @@ export function companiesToCsv(companies: Company[], notes: Record<string, strin
     c.batch,
     c.location,
     c.teamSize,
-    c.hiring ? "Yes" : "No",
+    c.hiring ? "Yes" : "Not listed",
     c.url,
     c.ycUrl,
     notes[c.id] ?? "",

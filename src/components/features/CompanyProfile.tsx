@@ -100,7 +100,7 @@ export function CompanyProfile({ company, updated }: { company: Company; updated
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="min-w-0 space-y-6 lg:col-span-2">
-          {site && <SiteCard site={site} />}
+          {site && <SiteCard site={site} listedUrl={company.url} />}
           <Card>
             <CardHeader>
               <CardTitle>
@@ -158,32 +158,39 @@ function Notes({ companyId }: { companyId: string }) {
   )
 }
 
-function SiteCard({ site }: { site: Enrichment }) {
+const hostOf = (url: string) => new URL(url).hostname.replace(/^www\./, "")
+const siteName = (url: string) => hostOf(url).split(".").slice(-2).join(".")
+
+function SiteCard({ site, listedUrl }: { site: Enrichment; listedUrl: string }) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>From their website</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5 text-sm leading-relaxed">
-        {site.ai ? (
+        {siteName(site.source) !== siteName(listedUrl) && (
+          <p className="rounded-xl border border-amber-400 bg-amber-50 p-3 text-amber-950">
+            {hostOf(listedUrl)} now sends visitors to {hostOf(site.source)}, which may be a different company.
+          </p>
+        )}
+        <section>
+          <h3 className="font-semibold">How they describe themselves</h3>
+          <p className="mt-1">{site.description || site.title || "The page gives no description."}</p>
+        </section>
+        {site.ai && (
           <section>
             <h3 className="font-semibold">Summary by Gemini</h3>
             <p className="mt-1">{site.ai.summary}</p>
-          </section>
-        ) : (
-          <section>
-            <h3 className="font-semibold">How they describe themselves</h3>
-            <p className="mt-1">{site.description || site.title || "The page gives no description."}</p>
+            <p className="mt-1 text-slate-600">Written by AI from their page. It can be wrong.</p>
           </section>
         )}
         {site.ai && site.ai.signals.length > 0 && (
           <section>
-            <h3 className="font-semibold">Signals, with the words they come from</h3>
+            <h3 className="font-semibold">Worth noting, in their words</h3>
             <ul className="mt-2 space-y-3">
               {site.ai.signals.map((signal) => (
                 <li key={signal.quote}>
-                  <strong>{signal.type}:</strong> {signal.description}
-                  <q className="mt-0.5 block text-slate-600">{signal.quote}</q>
+                  <strong>{signal.type}:</strong> <q>{signal.quote}</q>
                 </li>
               ))}
             </ul>
@@ -194,7 +201,7 @@ function SiteCard({ site }: { site: Enrichment }) {
             <h3 className="font-semibold">Useful pages</h3>
             <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
               {site.links.map((link) => (
-                <li key={link.label}>
+                <li key={link.url}>
                   <a href={link.url} target="_blank" rel="noreferrer" className={LINK}>
                     {link.label}
                   </a>

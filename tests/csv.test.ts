@@ -13,3 +13,8 @@ it("quotes commas and quotation marks, disarms formulas and includes notes", () 
     `"Say ""Hi"", Inc","'=HYPERLINK(1)","B2B","Fall 2026","Pune, India","","Yes","https://a.test","https://www.ycombinator.com/companies/a","Call\nback"`,
   )
 })
+
+it.each(["=1", "+1", "-1", "@x"])("disarms %s", (name) => {
+  expect(companiesToCsv([{ ...company, name, hiring: false }])).toContain(`"'${name}"`)
+  expect(companiesToCsv([{ ...company, hiring: false }])).toContain('"Not listed"')
+})

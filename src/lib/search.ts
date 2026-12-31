@@ -40,56 +40,104 @@ const INDUSTRY_WORDS: Record<string, string> = {
   construction: "Real Estate and Construction",
 }
 
+/** Other names for places. The value is text that appears in the directory's locations. */
 const PLACE_WORDS: Record<string, string> = {
   us: "USA",
   usa: "USA",
   america: "USA",
   "united states": "USA",
+  "united states of america": "USA",
   uk: "United Kingdom",
   britain: "United Kingdom",
+  "great britain": "United Kingdom",
+  uae: "United Arab Emirates",
   sf: "San Francisco",
-  nyc: "New York",
+  "bay area": "San Francisco",
+  nyc: "New York City",
+  "new york": "New York City",
   bangalore: "Bengaluru",
+  "tel aviv": "Tel Aviv",
+}
+
+const STATES =
+  "Alabama AL,Alaska AK,Arizona AZ,Arkansas AR,California CA,Colorado CO,Connecticut CT,Delaware DE,Florida FL,Georgia GA," +
+  "Hawaii HI,Idaho ID,Illinois IL,Indiana IN,Iowa IA,Kansas KS,Kentucky KY,Louisiana LA,Maine ME,Maryland MD," +
+  "Massachusetts MA,Michigan MI,Minnesota MN,Mississippi MS,Missouri MO,Montana MT,Nebraska NE,Nevada NV,New Hampshire NH," +
+  "New Jersey NJ,New Mexico NM,North Carolina NC,North Dakota ND,Ohio OH,Oklahoma OK,Oregon OR,Pennsylvania PA," +
+  "Rhode Island RI,South Carolina SC,South Dakota SD,Tennessee TN,Texas TX,Utah UT,Vermont VT,Virginia VA,Washington WA," +
+  "West Virginia WV,Wisconsin WI,Wyoming WY"
+const STATE_CODES = new Set<string>()
+for (const entry of STATES.split(",")) {
+  const code = entry.slice(-2)
+  STATE_CODES.add(code)
+  PLACE_WORDS[entry.slice(0, -3).toLowerCase()] = `${code}, USA`
 }
 
 const IGNORED = new Set(
-  ("a an and any are at based by companies company find firms for from give in is list looking me near of on or " +
-    "show startup startups that the to use uses using want which who with building builds make makes making")
+  ("a about ai-powered all an and any are at based best by can companies company do does doing find firms for from get " +
+    "give good has have help helps i in into is it list looking me my near new of on or our please powered show some " +
+    "startup startups that the their them these they to top use uses using want we what which who with work working " +
+    "would yc you your build building builds city make makes making")
     .split(" "),
 )
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 const wholeWord = (text: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escape(text)}(?![\\p{L}\\p{N}])`, "iu")
+/** Removes accents, so "Zurich" finds "Zürich". */
+const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "")
 
-/** Places named in the data, longest first so "New York" wins over "York". */
+/** Places named in the data, most specific first: cities, then regions, then countries. */
 export function knownPlaces(companies: Company[]) {
-  const places = new Set<string>()
+  const rank = new Map<string, number>()
   for (const { location } of companies) {
-    for (const part of location.split(/[;,]/)) {
-      if (part.trim().length > 3) places.add(part.trim())
+    for (const address of location.split(";")) {
+      const parts = address.split(",").map((part) => part.trim())
+      parts.forEach((part, i) => {
+        if (part.length <= 3 || part === "Remote") return
+        const level = i === parts.length - 1 ? 2 : i === 0 ? 0 : 1
+        rank.set(part, Math.max(level, rank.get(part) ?? 0))
+      })
     }
   }
-  return [...places].sort((a, b) => b.length - a.length)
+  return [...rank].sort((a, b) => a[1] - b[1] || b[0].length - a[0].length).map(([place]) => place)
 }
+
+const isCountry = (place: string) => ["USA", "United Kingdom", "United Arab Emirates"].includes(place)
 
 /** Turns a plain-English search into filters without AI. */
 export function parseQuery(query: string, companies: Company[]): Filters {
   const filters: Filters = { ...NO_FILTERS }
-  let rest = ` ${query.slice(0, 200)} `
+  let rest = ` ${fold(query.slice(0, 200))} `
+    .replace(/(?<!\p{L})u\.s\.(a\.)?/giu, " USA ")
+    .replace(/(?<!\p{L})u\.k\.?/giu, " UK ")
+    // Exclusions are not supported, so "not hiring" is dropped rather than read as "hiring".
+    .replace(/(?<!\p{L})(not|no|without|except|excluding)\s+[\p{L}\p{N}-]+/giu, " ")
 
   const take = (text: string) => {
-    const word = wholeWord(text)
+    const word = wholeWord(fold(text))
     if (!word.test(rest)) return false
     rest = rest.replace(word, " ")
     return true
   }
 
-  // "us" is also a pronoun, so in lower case it only counts as a place in "in us" or "the us".
-  const lowerUs = /(?<!\p{L})us(?!\p{L})/u.test(rest) && !/(?<!\p{L})(in|the|across)\s+us(?!\p{L})/iu.test(rest)
-  for (const [word, place] of Object.entries(PLACE_WORDS)) {
-    if (!filters.place && !(word === "us" && lowerUs) && take(word)) filters.place = place
+  // "us" is a place in "us fintech", but not in "tools that help us write".
+  rest = rest.replace(/(?<!\p{L})(help|helps|let|lets|give|gives|show|tell|for|with|of|to|make|makes)\s+us(?!\p{L})/gu, " ")
+  const found: string[] = []
+  const code = rest.match(/(?:(?<!\p{L})in\s+|,\s*)([A-Z]{2})(?!\p{L})/u)
+  if (code && STATE_CODES.has(code[1])) {
+    found.push(`${code[1]}, USA`)
+    rest = rest.replace(code[0], " ")
   }
-  if (!filters.place) filters.place = knownPlaces(companies).find(take) ?? ""
+  const aliases = Object.entries(PLACE_WORDS).sort((a, b) => b[0].length - a[0].length)
+  for (const [word, place] of aliases) if (take(word)) found.push(place)
+  const named = knownPlaces(companies).filter(take)
+  // Keep the most specific: "London, UK" means London.
+  const cities = named.filter((place) => companies.some((c) => c.location.split(";").some((a) => a.trim().startsWith(`${place},`))))
+  filters.place = [...cities, ...found.filter((p) => !isCountry(p) && !p.endsWith(", USA")), ...found.filter((p) => p.endsWith(", USA")), ...named, ...found][0] ?? ""
+  if (!filters.place && /(?<!\p{L})remote(?=\s*$|\s+(startups?|companies|jobs|teams?|work)(?!\p{L}))/iu.test(rest)) {
+    filters.place = "Remote"
+    take("remote")
+  }
 
   for (const [word, industry] of Object.entries(INDUSTRY_WORDS)) {
     if (!filters.industry && take(word)) filters.industry = industry
@@ -101,9 +149,11 @@ export function parseQuery(query: string, companies: Company[]): Filters {
     rest = rest.replace(batch[0], " ")
   }
 
-  if (/(?<!\p{L})(hiring|jobs|recruiting)(?!\p{L})/iu.test(rest)) {
+  // "tools for hiring" and "hiring software" describe a product, not a company that is hiring.
+  const hiring = /(?<!\p{L})(?<!for\s+)(hiring|jobs)(?!\p{L})(?!\s+(software|tools?|platforms?|agents?|automation|managers?))/giu
+  if (hiring.test(rest)) {
     filters.hiring = true
-    rest = rest.replace(/(?<!\p{L})(hiring|jobs|recruiting)(?!\p{L})/giu, " ")
+    rest = rest.replace(hiring, " ")
   }
 
   filters.keywords = cleanKeywords(rest.split(/[^\p{L}\p{N}+#.-]+/u))
@@ -118,10 +168,11 @@ export function cleanKeywords(words: string[]) {
 }
 
 function matcher(keyword: string) {
-  // Short words such as "ai" must match exactly. Longer ones also match endings: "robot" finds "robotics".
-  if (keyword.length <= 3) return wholeWord(keyword)
-  const stem = keyword.replace(/(?<!s)s$/, "")
-  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(stem)}`, "iu")
+  // Short words such as "ai" must match whole words. Longer ones also match endings: "robot" finds "robotics".
+  const stem = keyword.replace(/(ies|y)$/, "").length >= 4 ? keyword.replace(/(ies|y)$/, "") : keyword.replace(/(?<!s)s$/, "")
+  const singular = stem.replace(/(?<!s)s$/, "")
+  if (singular.length <= 3) return new RegExp(`(?<![\\p{L}\\p{N}])${escape(singular)}s?(?![\\p{L}\\p{N}])`, "iu")
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escape(singular)}`, "iu")
 }
 
 export interface SearchResult {
@@ -131,19 +182,19 @@ export interface SearchResult {
 }
 
 export function applyFilters(companies: Company[], filters: Filters): SearchResult {
-  const place = filters.place ? wholeWord(filters.place) : null
+  const place = filters.place ? wholeWord(fold(filters.place)) : null
   const matchers = filters.keywords.map(matcher)
 
   const scored = companies
     .filter(
       (c) =>
         (!filters.industry || c.industry === filters.industry) &&
-        (!place || place.test(c.location)) &&
+        (!place || place.test(fold(c.location))) &&
         (!filters.batch || c.batch === filters.batch) &&
         (!filters.hiring || c.hiring),
     )
     .map((company) => {
-      const text = `${company.name} ${company.description} ${company.tags.join(" ")} ${company.industry}`
+      const text = fold(`${company.name} ${company.description} ${company.tags.join(" ")} ${company.industry}`)
       return { company, score: matchers.filter((m) => m.test(text)).length }
     })
 
@@ -163,7 +214,7 @@ export function toFilters(value: unknown): Filters {
       ? cleanKeywords(v.keywords.filter((k): k is string => typeof k === "string"))
       : [],
     industry: INDUSTRIES.find((i) => i.toLowerCase() === text(v.industry).toLowerCase()) ?? "",
-    place: text(v.place),
+    place: PLACE_WORDS[fold(text(v.place)).toLowerCase()] ?? text(v.place),
     batch: /^(Winter|Spring|Summer|Fall) 20\d\d$/.test(text(v.batch)) ? text(v.batch) : "",
     hiring: v.hiring === true,
   }

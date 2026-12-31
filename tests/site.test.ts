@@ -8,7 +8,7 @@ const publicHost = async () => ["93.184.215.14"]
 
 describe("isPublicAddress", () => {
   it.each(["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1",
-    "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "not-an-ip"])(
+    "::1", "::", "fe80::1", "fd00::1", "::ffff:127.0.0.1", "64:ff9b::7f00:1", "2002:7f00:1::", "2001:0:1::1", "198.18.0.1", "not-an-ip"])(
     "blocks %s", (address) => expect(isPublicAddress(address)).toBe(false))
   it.each(["93.184.215.14", "172.32.0.1", "2606:4700::1111"])("allows %s", (address) =>
     expect(isPublicAddress(address)).toBe(true))
@@ -40,6 +40,21 @@ describe("readSite", () => {
     await expect(readSite("https://acme.test", vi.fn().mockRejectedValue(new TypeError("fetch failed")), publicHost)).rejects.toThrow("could not be reached")
     await expect(readSite("https://acme.test", vi.fn(async () => new Response("{}", { headers: { "content-type": "application/json" } })), publicHost)).rejects.toThrow("not a web page")
   })
+  it("stops downloading a page that never ends", async () => {
+    let sent = 0
+    const body = new ReadableStream({ pull: (c) => { sent += 100_000; c.enqueue(new Uint8Array(100_000).fill(32)) } })
+    await readSite("https://acme.test", vi.fn(async () => new Response(body, { headers: { "content-type": "text/html" } })), publicHost)
+    expect(sent).toBeLessThan(1_500_000)
+  })
+  it("gives up when the name lookup never answers", async () => {
+    vi.spyOn(AbortSignal, "timeout").mockImplementation(() => { const c = new AbortController(); setTimeout(() => c.abort(new Error("timeout")), 20); return c.signal })
+    await expect(readSite("https://acme.test", vi.fn(), () => new Promise(() => {}))).rejects.toThrow("too long")
+    expect(AbortSignal.timeout).toHaveBeenCalledWith(8000)
+  })
+  it("reads other character sets", async () => {
+    const page = new Response(new Uint8Array([60, 112, 62, 67, 97, 102, 233]), { headers: { "content-type": "text/html; charset=iso-8859-1" } })
+    expect((await readSite("https://acme.test", vi.fn(async () => page), publicHost)).text).toBe("Café")
+  })
   it("reads only the start of a huge page", async () => {
     const site = await readSite("https://acme.test", vi.fn(async () => html(`<title>Big</title>${"word ".repeat(1_000_000)}`)), publicHost)
     expect(site.title).toBe("Big")
@@ -55,8 +70,20 @@ describe("extractFacts", () => {
   it("takes the title, description, text and useful links", () => {
     expect(extractFacts(page, "https://acme.test/")).toEqual({
       url: "https://acme.test/", title: "Acme Robots", description: "Robots for farms", text: "One Two Careers Pricing Docs",
-      links: [{ label: "Careers", url: "https://acme.test/careers" }, { label: "Documentation", url: "https://docs.acme.test/" }],
+      links: [{ label: "Careers", url: "https://acme.test/careers" }, { label: "Docs", url: "https://docs.acme.test/" }],
     })
+  })
+  it("skips links that go nowhere or only mention the word", () => {
+    const html = '<a href="#x">Pricing</a><a href="/cdn-cgi/l/email">Blog</a><a href="/post">Post jobs</a><a href="/pr">Press release generator</a>'
+    expect(extractFacts(html, "https://acme.test/").links).toEqual([])
+  })
+  it("leaves out hidden text", () => {
+    expect(extractFacts('<p>Seen</p><p hidden>A</p><p style="display: none">B</p>', "https://acme.test/").text).toBe("Seen")
+  })
+  it("refuses nesting deep enough to freeze the parser", () => {
+    const start = performance.now()
+    expect(() => extractFacts("<div>".repeat(40_000), "https://acme.test/")).toThrow("could not be read")
+    expect(performance.now() - start).toBeLessThan(500)
   })
   it("invents nothing for an empty page", () => {
     expect(extractFacts("", "https://acme.test/")).toMatchObject({ title: "", description: "", text: "", links: [] })

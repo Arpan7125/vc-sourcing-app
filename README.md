@@ -21,10 +21,10 @@ The directory holds active startups from Y Combinator's 2025 and 2026 batches, t
 The first version, from February 2026, showed ten invented companies, asked the AI to generate more, and filled gaps with made-up news. I rebuilt that part in December 2026. Now:
 
 - The AI never supplies companies. It only turns a search into filters, and the filters run on the directory.
-- The AI summarises only the text of the company's page. Each signal must quote the page, and the server drops any signal whose quote is not there.
+- The AI summarises only the text of the company's page. It can also point out passages about customers, hiring or funding. Those are shown in the page's own words, and the server drops any passage that is not on the page.
 - If a website can't be read, the app says so.
 
-A summary can still be wrong, so check the page it links to.
+A summary can still be wrong, so the page's own description is always shown above it.
 
 ## Run it
 
@@ -50,7 +50,7 @@ Next.js, React, TypeScript, Tailwind CSS and Zustand. Vitest for tests.
 | --- | --- |
 | `src/lib/search.ts` | Turns a search into filters and applies them |
 | `src/lib/site.ts` | Fetches a company website safely |
-| `src/lib/gemini.ts` | The two Gemini requests and the check on quotes |
+| `src/lib/gemini.ts` | The two Gemini requests and the check on quoted passages |
 | `src/app/api/` | `POST /api/search` and `POST /api/enrich` |
 | `scripts/update-companies.mjs` | Refreshes `src/data/companies.json` |
 

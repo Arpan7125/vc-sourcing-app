@@ -48,6 +48,35 @@ describe("reading a search without AI", () => {
   })
 })
 
+describe("searches people really type, on the real data", () => {
+  const read = (query: string) => parseQuery(query, companies)
+  const count = (query: string) => applyFilters(companies, read(query)).companies.length
+  it.each([
+    ["fintech in New York", "New York City"], ["startups in New York City", "New York City"], ["startups based in London, UK", "London"],
+    ["AI in Paris, France", "Paris"], ["San Francisco, CA", "San Francisco"], ["startups in California", "CA, USA"], ["startups in CA", "CA, USA"],
+    ["Tel Aviv", "Tel Aviv"], ["fintech startups in the U.S.", "USA"], ["us fintech startups", "USA"], ["remote startups", "Remote"], ["healthcare in the UK", "United Kingdom"],
+  ])("%s means %s", (query, place) => {
+    expect(read(query).place).toBe(place)
+    expect(count(query)).toBeGreaterThan(0)
+  })
+  it("ignores accents", () => expect(count("Zurich")).toBe(count("Zürich")))
+  it("does not mistake a topic for a place", () => expect(read("remote patient monitoring").place).toBe(""))
+  it("drops exclusions instead of reversing them", () => {
+    expect(read("companies that are not hiring").hiring).toBe(false)
+    expect(read("no fintech").industry).toBe("")
+  })
+  it("tells hiring companies from hiring tools", () => {
+    expect(read("robotics companies hiring").hiring).toBe(true)
+    expect(read("AI recruiting software").hiring).toBe(false)
+    expect(read("tools for hiring").hiring).toBe(false)
+  })
+  it("ignores filler", () => expect(read("what are some top education companies").keywords).toEqual([]))
+  it("treats singular and plural alike", () => {
+    expect(count("battery")).toBe(count("batteries"))
+    expect(count("LLM")).toBe(count("LLMs"))
+  })
+})
+
 describe("applying filters", () => {
   it("returns only matching companies", () => {
     expect(ids("robotics in the UK")).toEqual(["armbot"])
@@ -65,6 +94,10 @@ describe("applying filters", () => {
     expect(result.partial).toBe(true)
     expect(result.companies.map((c) => c.id)).toEqual(["armbot", "maidbot"])
   })
+  it("puts the best partial match first", () => {
+    const result = applyFilters(sample, { ...NO_FILTERS, keywords: ["cleaning", "email", "warehouses"] })
+    expect(result.companies.map((c) => c.id)).toEqual(["maidbot", "armbot"])
+  })
   it("shows everything without filters", () => {
     expect(applyFilters(sample, NO_FILTERS)).toEqual({ companies: sample, partial: false })
   })
@@ -80,8 +113,12 @@ describe("filters from outside", () => {
     const params = filtersToParams({ ...NO_FILTERS, place: "India" }, { query: "fintech", by: "edited" })
     expect(paramsToFilters(params, sample)).toEqual({ ...NO_FILTERS, place: "India" })
   })
+  it("understands other names for a place from Gemini", () => {
+    expect(toFilters({ place: "United States" }).place).toBe("USA")
+    expect(toFilters({ place: "california" }).place).toBe("CA, USA")
+  })
   it("survives a round trip through the address bar", () => {
-    const filters = { keywords: ["c++", "robotics"], industry: "Fintech", place: "New York", batch: "Fall 2026", hiring: true }
+    const filters = { keywords: ["c++", "robotics"], industry: "Fintech", place: "London", batch: "Fall 2026", hiring: true }
     expect(paramsToFilters(new URLSearchParams(filtersToParams(filters).toString()), sample)).toEqual(filters)
   })
 })
