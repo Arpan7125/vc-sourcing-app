@@ -1,16 +1,13 @@
-
-import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import { Company } from './mock-data'
+import { useSyncExternalStore } from "react"
+import { create } from "zustand"
+import { persist } from "zustand/middleware"
+import type { Company } from "./companies"
+import type { Filters } from "./search"
 
 export interface SavedSearch {
   id: string
   name: string
-  query: {
-    searchTerm: string
-    sectorFilter: string
-    stageFilter: string
-  }
+  filters: Filters
 }
 
 interface AppState {
@@ -20,63 +17,58 @@ interface AppState {
   savedSearches: SavedSearch[]
   toggleSaved: (company: Company) => void
   createList: (name: string) => void
+  deleteList: (name: string) => void
   addToList: (listName: string, company: Company) => void
   removeFromList: (listName: string, companyId: string) => void
   saveNote: (companyId: string, note: string) => void
-  saveSearch: (search: SavedSearch) => void
+  saveSearch: (name: string, filters: Filters) => void
   removeSearch: (id: string) => void
 }
+
+const EMPTY = { savedCompanies: [], lists: {}, notes: {}, savedSearches: [] }
 
 export const useStore = create<AppState>()(
   persist(
     (set) => ({
-      savedCompanies: [],
-      lists: {},
-      notes: {},
-      savedSearches: [],
+      ...EMPTY,
       toggleSaved: (company) =>
-        set((state) => {
-          const isSaved = state.savedCompanies.some((c) => c.id === company.id)
-          return {
-            savedCompanies: isSaved
-              ? state.savedCompanies.filter((c) => c.id !== company.id)
-              : [...state.savedCompanies, company],
-          }
-        }),
-      createList: (name) =>
         set((state) => ({
-          lists: { ...state.lists, [name]: [] },
+          savedCompanies: state.savedCompanies.some((c) => c.id === company.id)
+            ? state.savedCompanies.filter((c) => c.id !== company.id)
+            : [...state.savedCompanies, company],
         })),
+      createList: (name) =>
+        set((state) => (Object.hasOwn(state.lists, name) ? state : { lists: { ...state.lists, [name]: [] } })),
+      deleteList: (name) =>
+        set((state) => ({ lists: Object.fromEntries(Object.entries(state.lists).filter(([key]) => key !== name)) })),
       addToList: (listName, company) =>
         set((state) => {
-          const list = state.lists[listName] || []
+          const list = state.lists[listName] ?? []
           if (list.some((c) => c.id === company.id)) return state
-          return {
-            lists: { ...state.lists, [listName]: [...list, company] },
-          }
+          return { lists: { ...state.lists, [listName]: [...list, company] } }
         }),
       removeFromList: (listName, companyId) =>
         set((state) => ({
-          lists: {
-            ...state.lists,
-            [listName]: state.lists[listName]?.filter((c) => c.id !== companyId) || [],
-          },
+          lists: { ...state.lists, [listName]: (state.lists[listName] ?? []).filter((c) => c.id !== companyId) },
         })),
-      saveNote: (companyId, note) =>
-        set((state) => ({
-          notes: { ...state.notes, [companyId]: note },
-        })),
-      saveSearch: (search) =>
-        set((state) => ({
-          savedSearches: [...state.savedSearches, search],
-        })),
-      removeSearch: (id) =>
-        set((state) => ({
-          savedSearches: state.savedSearches.filter((s) => s.id !== id),
-        })),
+      saveNote: (companyId, note) => set((state) => ({ notes: { ...state.notes, [companyId]: note } })),
+      saveSearch: (name, filters) =>
+        set((state) => ({ savedSearches: [...state.savedSearches, { id: crypto.randomUUID(), name, filters }] })),
+      removeSearch: (id) => set((state) => ({ savedSearches: state.savedSearches.filter((s) => s.id !== id) })),
     }),
     {
-      name: 'vc-sourcing-storage',
-    }
-  )
+      name: "vc-sourcing-storage",
+      version: 1,
+      // Version 0 held the invented sample companies, whose pages no longer exist.
+      migrate: () => EMPTY as unknown as AppState,
+    },
+  ),
 )
+
+/** False on the server and first paint, when saved data is not known yet. */
+export const useHydrated = () =>
+  useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )

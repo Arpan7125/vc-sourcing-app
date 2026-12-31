@@ -1,33 +1,28 @@
-
-import { mockCompanies } from "@/lib/mock-data"
-import { CompanyProfile } from "@/components/features/CompanyProfile"
+import type { Metadata } from "next"
+import Link from "next/link"
 import { notFound } from "next/navigation"
+import { ChevronLeft } from "lucide-react"
+import { CompanyProfile } from "@/components/features/CompanyProfile"
+import { findCompany, updated } from "@/lib/directory"
 
-export function generateStaticParams() {
-  return mockCompanies.map((company) => ({
-    id: company.id,
-  }))
+type Props = { params: Promise<{ id: string }> }
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const company = findCompany((await params).id)
+  return company ? { title: company.name, description: company.description } : {}
 }
 
-export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const company = mockCompanies.find((c) => c.id === id)
-
-  if (!company) {
-    notFound()
-  }
+export default async function CompanyPage({ params }: Props) {
+  const company = findCompany((await params).id)
+  if (!company) notFound()
 
   return (
-    <div className="h-full flex-1 flex-col space-y-8 p-8 md:flex">
-      <div className="flex items-center justify-between space-y-2">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">Company Profile</h2>
-          <p className="text-muted-foreground">
-            Detailed insights and live enrichment
-          </p>
-        </div>
-      </div>
-      <CompanyProfile company={company} />
+    <div className="space-y-4 p-4 sm:p-6 lg:p-8">
+      <Link href="/companies" className="inline-flex items-center gap-1 py-1 text-sm text-blue-700 hover:underline">
+        <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        All companies
+      </Link>
+      <CompanyProfile key={company.id} company={company} updated={updated} />
     </div>
   )
 }

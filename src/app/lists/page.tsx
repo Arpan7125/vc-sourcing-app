@@ -1,121 +1,98 @@
-
 "use client"
 
-import * as React from "react"
-import { useStore } from "@/lib/store"
+import { useState } from "react"
+import { Download, Trash2 } from "lucide-react"
 import { CompanyTable } from "@/components/features/CompanyTable"
 import { Button } from "@/components/ui/button"
-import { Plus, Download } from "lucide-react"
+import { Input } from "@/components/ui/input"
+import type { Company } from "@/lib/companies"
+import { companiesToCsv } from "@/lib/csv"
+import { useHydrated, useStore } from "@/lib/store"
+
+function download(name: string, companies: Company[], notes: Record<string, string>) {
+  // The mark at the start tells Excel the file is UTF-8.
+  const url = URL.createObjectURL(new Blob(["\uFEFF", companiesToCsv(companies, notes)], { type: "text/csv;charset=utf-8" }))
+  const link = document.createElement("a")
+  link.href = url
+  link.download = `${name.replace(/[^\p{L}\p{N}]+/gu, "_")}.csv`
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 export default function ListsPage() {
-  const { lists, createList } = useStore()
-  const listNames = Object.keys(lists)
-
-  const [isCreating, setIsCreating] = React.useState(false)
-  const [newListName, setNewListName] = React.useState("")
-
-  const handleCreateList = () => {
-    if (newListName.trim()) {
-      createList(newListName.trim())
-      setNewListName("")
-      setIsCreating(false)
-    }
-  }
-
-  const handleExport = (listName: string) => {
-    const companies = lists[listName]
-    if (!companies || companies.length === 0) return
-
-    const headers = ['ID', 'Name', 'Sector', 'Stage', 'Location', 'Funding', 'URL']
-    const csvContent = [
-      headers.join(','),
-      ...companies.map(c => [
-        c.id,
-        `"${c.name}"`,
-        `"${c.sector}"`,
-        `"${c.stage}"`,
-        `"${c.location}"`,
-        `"${c.fundingTotal}"`,
-        `"${c.url}"`
-      ].join(','))
-    ].join('\n')
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.setAttribute('href', url)
-    link.setAttribute('download', `${listName.replace(/\s+/g, '_')}_export.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-  }
+  const hydrated = useHydrated()
+  const { lists, notes, createList, deleteList, removeFromList } = useStore()
+  const [name, setName] = useState("")
+  const [message, setMessage] = useState("")
 
   return (
-    <div className="h-full flex-1 flex-col space-y-8 p-8 md:flex">
-      <div className="flex items-center justify-between space-y-2 mb-4">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-slate-800">My Lists</h2>
-          <p className="text-slate-500 mt-1">
-            Manage your sourcing lists
-          </p>
+    <div className="space-y-8 p-4 sm:p-6 lg:p-8">
+      <h1 className="text-3xl font-bold tracking-tight text-slate-800">My lists</h1>
+
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          const wanted = name.trim()
+          if (!wanted) return
+          if (Object.hasOwn(lists, wanted)) return setMessage(`You already have a list called “${wanted}”.`)
+          createList(wanted)
+          setName("")
+          setMessage("")
+        }}
+      >
+        <div className="flex max-w-md gap-2">
+          <Input
+            aria-label="Name for a new list"
+            placeholder="New list name"
+            maxLength={60}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="bg-white/80 placeholder:text-slate-500"
+          />
+          <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+            Create
+          </Button>
         </div>
-        <div className="flex gap-2">
-          {isCreating ? (
-            <div className="flex items-center gap-2">
-              <input
-                className="h-9 rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
-                placeholder="List name"
-                value={newListName}
-                onChange={(e) => setNewListName(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleCreateList()}
-                autoFocus
-              />
-              <Button size="sm" onClick={handleCreateList}>Save</Button>
-              <Button size="sm" variant="ghost" onClick={() => setIsCreating(false)}>Cancel</Button>
-            </div>
-          ) : (
-            <Button onClick={() => setIsCreating(true)}>
-              <Plus className="mr-2 h-4 w-4" />
-              Create List
-            </Button>
-          )}
-        </div>
-      </div>
-      
-      {listNames.length === 0 ? (
-        <div className="flex h-[450px] shrink-0 items-center justify-center rounded-2xl border border-dashed border-slate-200/60 frost-card">
-          <div className="mx-auto flex max-w-[420px] flex-col items-center justify-center text-center p-8">
-            <h3 className="mt-4 text-lg font-semibold text-slate-700">No lists created</h3>
-            <p className="mb-4 mt-2 text-sm text-muted-foreground">
-              You haven&apos;t created any lists yet. Create one to start organizing companies.
-            </p>
-            {!isCreating && (
-              <Button size="sm" onClick={() => setIsCreating(true)} className="bg-gradient-to-r from-blue-500 to-cyan-400 hover:from-blue-600 hover:to-cyan-500 text-white rounded-xl">
-                Create List
-              </Button>
-            )}
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-8">
-          {listNames.map(name => (
-             <div key={name} className="space-y-4">
-               <div className="flex items-center justify-between">
-                 <h3 className="text-xl font-semibold text-blue-600">{name}</h3>
-                 <Button variant="outline" size="sm" onClick={() => handleExport(name)}>
-                   <Download className="mr-2 h-4 w-4" />
-                   Export CSV
-                 </Button>
-               </div>
-               {lists[name].length > 0 ? (
-                 <CompanyTable data={lists[name]} />
-               ) : (
-                 <p className="text-sm text-muted-foreground">No companies in this list.</p>
-               )}
-             </div>
-          ))}
-        </div>
+        <p role="status" className="text-sm text-slate-700">
+          {message}
+        </p>
+      </form>
+
+      {hydrated && Object.keys(lists).length === 0 && (
+        <p className="rounded-2xl p-6 text-slate-700 frost-card">
+          No lists yet. Create one, then add companies from their pages.
+        </p>
       )}
+      {hydrated &&
+        Object.entries(lists).map(([listName, companies]) => (
+          <section key={listName} className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xl font-semibold text-slate-800">{listName}</h2>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={companies.length === 0} onClick={() => download(listName, companies, notes)}>
+                  <Download className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Export CSV
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`Delete the list ${listName}`}
+                  onClick={() => {
+                    if (companies.length === 0 || confirm(`Delete “${listName}” and its ${companies.length} companies?`)) deleteList(listName)
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </div>
+            </div>
+            {companies.length > 0 ? (
+              <CompanyTable data={companies} onRemove={(company) => removeFromList(listName, company.id)} />
+            ) : (
+              <p className="text-sm text-slate-600">No companies in this list.</p>
+            )}
+          </section>
+        ))}
     </div>
   )
 }
